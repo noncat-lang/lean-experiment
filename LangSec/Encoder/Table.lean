@@ -29,9 +29,17 @@ namespace LangSec.Encoder
 open LangSec.Sql
 
 /-- A replacement table: `(c, r)` means "write `c` as `r`". If a character has several
-entries, the first one counts. Characters without an entry are written as themselves. -/
+entries, the first one counts. Characters without an entry are written as themselves.
+
+`subst` lists characters the encoder deliberately replaces rather than escapes:
+`(c, d)` means the output is meant to be read back as `d`, not `c`, as when the OWASP
+Java Encoder writes a space for a control character. Such an encoder loses
+information but changes no structure. The generic checks (`Core.Context.tableCheckAt`)
+then prove that the value is read back with these replacements made; the SQL checks
+ignore `subst` and require every character to be read back as itself. -/
 structure Table where
   entries : List (Char × List Char)
+  subst : List (Char × Char) := []
   deriving Repr, DecidableEq
 
 /-- The first entry for `c`, if any. -/
@@ -59,7 +67,21 @@ def apply (t : Table) (c : Char) : List Char := (lookupEntry t.entries c).getD [
 def encode (t : Table) (v : List Char) : List Char := v.flatMap t.apply
 
 /-- Build a table from strings, for readability: `ofStrings [('\'', "''")]`. -/
-def ofStrings (es : List (Char × String)) : Table := ⟨es.map fun (c, r) => (c, r.toList)⟩
+def ofStrings (es : List (Char × String)) : Table := { entries := es.map fun (c, r) => (c, r.toList) }
+
+/-- The character `c` is meant to be read back as: its `subst` entry, or `c`. -/
+def readAs (t : Table) (c : Char) : Char := ((t.subst.find? (·.1 == c)).map (·.2)).getD c
+
+theorem readAs_of_not_mem {t : Table} {c : Char} (h : c ∉ t.subst.map Prod.fst) :
+    t.readAs c = c := by
+  have : t.subst.find? (·.1 == c) = none := by
+    rw [List.find?_eq_none]
+    intro x hx hxc
+    exact h (List.mem_map.mpr ⟨x, hx, by simpa using hxc⟩)
+  simp [readAs, this]
+
+/-- The value as it is meant to be read back: `v` with the `subst` replacements made. -/
+def normalize (t : Table) (v : List Char) : List Char := v.map t.readAs
 
 /-- The characters that cannot be written as themselves inside a literal delimited by `q`. -/
 def specials (d : Dialect) (q : Char) : List Char :=

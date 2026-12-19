@@ -65,7 +65,7 @@ theorem shlexQuote_safe (s0 : WSub) (hs0 : s0 = .none ∨ s0 = .plain) :
       exact this
     · have hopen : context.sub s0 '\'' = some (.sq, []) := by rcases hs0 with rfl | rfl <;> rfl
       have htab : context.tableCheckAt .sq shlexInner = true := by decide
-      have henc := Context.encOk_of_tableCheckAt htab v hv
+      have henc := Context.encOk_of_tableCheckAt htab rfl v hv
       have hclose : context.sub .sq '\'' = some (.plain, []) := rfl
       simp only [Core.Lexer.run, context.sub_ok hopen f acc, List.nil_append]
       rw [Core.Lexer.run_append, henc T f acc]

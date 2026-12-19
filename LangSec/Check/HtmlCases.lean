@@ -92,7 +92,17 @@ def genDoc (r : Rng) : List Char × Rng := Id.run do
 def safeEncoders : List (String × String × LangSec.Encoder.Table) :=
   [("<p>", "</p>", pyHtmlEscape), ("<p>", "</p>", pyHtmlEscapeNoQuote),
    ("<a title=\"", "\">", pyHtmlEscape), ("<a title='", "'>", pyHtmlEscape),
-   ("<a title=\"", "\">", htmlEscape), ("<a title='", "'>", owaspForHtml)]
+   ("<a title=\"", "\">", htmlEscape), ("<a title='", "'>", owaspForHtml),
+   ("<p>", "</p>", springHtmlEscape), ("<a title=\"", "\">", springHtmlEscape)]
+
+/-- Every named reference the model covers, in text and in both kinds of attribute values,
+and Spring's escaper applied to every character it escapes. -/
+def refCases : List Json :=
+  (Html.namedRefs.flatMap fun (n, _) =>
+    ["<p>&" ++ n ++ ";</p>", "<a title=\"&" ++ n ++ ";\">", "<a title='x&" ++ n ++ ";y'>"].map
+      fun d => mkCase d.toList) ++
+  (["<p>", "<a title=\""].zip ["</p>", "\">"]).map fun (pre, post) =>
+    mkCase (pre.toList ++ springHtmlEscape.encode (springHtmlEscape.entries.map Prod.fst) ++ post.toList)
 
 def cases (seed : UInt64) (count : Nat) : List Json := Id.run do
   let mut out : Array Json := #[]
@@ -105,7 +115,7 @@ def cases (seed : UInt64) (count : Nat) : List Json := Id.run do
     if v.all (fun c => c != '\x00' && c != '\r') then
       for (pre, post, t) in safeEncoders do
         out := out.push (mkCase (pre.toList ++ t.encode v ++ post.toList))
-  return out.toList
+  return out.toList ++ refCases
 
 def parseArgs : List String → Nat × UInt64 → Except String (Nat × UInt64)
   | [], o => .ok o

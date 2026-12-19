@@ -61,7 +61,7 @@ def isError (r : Except LexError (List Token)) : Bool :=
 
 /-! ## The empty table -/
 
-#guard Table.violation .postgres '\'' ⟨[]⟩ == some '\''
-#guard Table.violation .mysql '\'' ⟨[]⟩ == some '\''
+#guard Table.violation .postgres '\'' { entries := [] } == some '\''
+#guard Table.violation .mysql '\'' { entries := [] } == some '\''
 
 end LangSecTest.Encoder

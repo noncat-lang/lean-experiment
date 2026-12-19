@@ -53,8 +53,8 @@ def cxValue (s : Shell.SiteSpec) : Option String :=
 /-- Backslash before every character that is special outside quotes; a newline is quoted,
 since backslash-newline is a line continuation. -/
 def backslashAll : LangSec.Encoder.Table :=
-  ⟨(('#' :: unquotedSpecials).filter (· != '\n')).map (fun c => (c, ['\\', c])) ++
-    [('\n', "'\n'".toList)]⟩
+  { entries := (('#' :: unquotedSpecials).filter (· != '\n')).map (fun c => (c, ['\\', c])) ++
+      [('\n', "'\n'".toList)] }
 
 -- Safe inside a word, where the word exists anyway.
 #guard status { name := "", pre := "useradd --comment=", holes := [(.table backslashAll, " bob")] : Shell.SiteSpec } == "proved"

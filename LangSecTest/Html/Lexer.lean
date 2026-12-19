@@ -42,7 +42,12 @@ def fails (s : String) : Bool :=
 #guard lexesTo "<a title=\"&quot;&amp;\">" [t "", st "a", av "title" "\"&", .tagEnd false, t ""]
 #guard fails "Tom & Jerry"
 #guard fails "&amp"
-#guard fails "&copy;"
+-- HTML 4.01 names are covered; names only HTML5 has, and unknown ones, are not.
+#guard lexesTo "&copy;&auml;&thetasym;&diams;" [t "©ä\u03d1\u2666"]
+#guard lexesTo "<a title='&euro;'>" [t "", st "a", av "title" "€", .tagEnd false, t ""]
+#guard fails "&bigstar;"
+#guard fails "&auml"
+#guard fails "&Auml2;"
 #guard fails "&#0;"
 #guard fails "&#128;"
 #guard fails "&#xD800;"

@@ -146,8 +146,19 @@ does not name the hole's place (the analysis finds it):
 | nothing | `.raw` |
 
 Ready-made tables: `Shell.sqEscape` (inside `'...'`), `Shell.dqEscape` (inside
-`"..."`), `Html.pyHtmlEscape`, `Html.pyHtmlEscapeNoQuote`, `Html.htmlEscape`,
-`Html.owaspForHtml`. Examples: `LangSec/Examples/ShellSpecs.lean`,
+`"..."`), `Html.pyHtmlEscape`, `Html.pyHtmlEscapeNoQuote`, `Html.htmlEscape` (Spring's
+`HtmlUtils.htmlEscape(s, "UTF-8")`), `Html.springHtmlEscape` (Spring's
+`HtmlUtils.htmlEscape(s)` without an encoding, which also writes named
+references such as `&auml;`), and the OWASP Java Encoder's `Encode.forHtml`,
+`forHtmlContent` and `forHtmlAttribute` as `Html.owaspForHtml`,
+`Html.owaspForHtmlContent` and `Html.owaspForHtmlAttribute`. Use the one for the
+function the code calls, even where another would also be safe.
+
+An escaper that replaces some characters instead of escaping them (OWASP writes
+a space for control characters) needs those characters in the table's `subst`
+(`{ entries := ..., subst := [(c, ' ')] }`); otherwise the check reports the
+first such character as a counterexample even though nothing is injected. A
+proved site then says which holes have such an encoder. Examples: `LangSec/Examples/ShellSpecs.lean`,
 `LangSec/Examples/HtmlSpecs.lean`.
 
 What `NOT PROVED` means there, and what to report beyond the verdict:

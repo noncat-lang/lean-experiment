@@ -82,6 +82,14 @@ lemmas about it, nothing else.
     needs no hand-written proof, and a violation yields a counterexample.
   - **Arbitrary Lean function** `String → String`, with its own proof, for
     encoders that are not tables.
+  - **Lossy tables** (shell and HTML). Some encoders replace characters
+    instead of escaping them: the OWASP Java Encoder writes a space for control
+    characters and non-characters. A table says so with `subst` (`(c, d)`: `c`
+    is written so that it is read back as `d`). The guarantee is then the same
+    token structure, with the value read back with these replacements made
+    (`Core.Spec.normalizeAll` in `verdict_sound`); without `subst` it is read
+    back exactly. `lake exe check` names the holes with such an encoder. The
+    SQL checks ignore `subst` and require an exact read-back.
 - **Validators** are first-class next to encoders. In a number context
   escaping does not help. A validator accepts or rejects a value, and the
   proof is: every accepted value becomes exactly one number token.

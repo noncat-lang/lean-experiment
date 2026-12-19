@@ -54,3 +54,24 @@ def site (pre : String) (g : Core.Guard lang) (post : String) : Html.SiteSpec :=
 #guard status (site "<b>" (.table htmlEscape) "") == "proved"
 -- Constant text around the value, with references.
 #guard status (site "<p>Tom &amp; " (.table htmlEscape) " &lt;3</p>") == "proved"
+
+
+-- Lossy tables: the OWASP Java Encoder writes a space for control characters.
+#guard status (site "<p>" (.table owaspForHtml) "</p>") == "proved"
+#guard status (site "<a title=\"" (.table owaspForHtml) "\">") == "proved"
+#guard status (site "<a title='" (.table owaspForHtmlAttribute) "'>") == "proved"
+#guard status (site "<p>" (.table owaspForHtmlContent) "</p>") == "proved"
+#guard status (site "<a title=\"" (.table owaspForHtmlContent) "\">") == "counterexample"
+#guard cxValue (site "<a title=\"" (.table owaspForHtmlContent) "\">") == some "\" onmouseover=\"alert(1)"
+-- Without `subst`, the replacement is not read back as the value: the check reports the
+-- first such character (no injection, but the value changes).
+#guard status (site "<p>" (.table { owaspForHtml with subst := [] }) "</p>") == "counterexample"
+#guard cxValue (site "<p>" (.table { owaspForHtml with subst := [] }) "</p>") == some "\x01"
+-- A `subst` entry must say what the output is read back as: `"` written as a space is not
+-- read back as `'`.
+#guard status (site "<a title=\"" (.table { entries := [('"', [' ']), ('&', "&amp;".toList), ('<', "&lt;".toList)], subst := [('"', '\'')] }) "\">") == "counterexample"
+#guard status (site "<a title=\"" (.table { entries := [('"', [' ']), ('&', "&amp;".toList), ('<', "&lt;".toList)], subst := [('"', ' ')] }) "\">") == "proved"
+-- `verdict_sound` reads the value back with the replacements: a control character as a space.
+#guard (match (site "<p>" (.table owaspForHtml) "</p>").verdict with
+  | .proved skel => decide (Core.fill skel (Core.Spec.normalizeAll [((.table owaspForHtml : Core.Guard lang), "</p>")] ["a\x01b".toList]) = Core.fill skel ["a b".toList])
+  | _ => false)

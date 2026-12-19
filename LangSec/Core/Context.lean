@@ -133,11 +133,16 @@ theorem run_of_subRun :
 
 variable (C)
 
+/-- Writing `enc v` in sub-mode `s0` adds exactly `w` to the content and ends in sub-mode
+`after s0`. `w` is `v`, or `v` with the replacements a lossy encoder makes. -/
+def EncOkAs (s0 : C.S) (enc : List Char → List Char) (v w : List Char) : Prop :=
+  ∀ (T : List L.Tok) (f : C.F) (acc : List Char),
+    run L ⟨T, C.toMode s0 f acc⟩ (enc v) = .ok ⟨T, C.toMode (C.after s0) f (w.reverse ++ acc)⟩
+
 /-- Writing `enc v` in sub-mode `s0` adds exactly `v` to the content and ends in sub-mode
 `after s0`. -/
 def EncOk (s0 : C.S) (enc : List Char → List Char) (v : List Char) : Prop :=
-  ∀ (T : List L.Tok) (f : C.F) (acc : List Char),
-    run L ⟨T, C.toMode s0 f acc⟩ (enc v) = .ok ⟨T, C.toMode (C.after s0) f (v.reverse ++ acc)⟩
+  C.EncOkAs s0 enc v v
 
 /-- Every character of `v` can occur in a value. -/
 def ValidValue (v : List Char) : Prop := ∀ c ∈ v, C.valid c = true
@@ -238,11 +243,12 @@ variable (C)
 
 /-- The characters a table check has to look at in sub-mode `s0`. -/
 def tableChars (s0 : C.S) (t : Table) : List Char :=
-  C.specials s0 ++ t.entries.map Prod.fst
+  C.specials s0 ++ t.entries.map Prod.fst ++ t.subst.map Prod.fst
 
-/-- Every character of `t` is read back as itself, staying in `s0`. -/
+/-- Every character of `t` is read back as itself (or as its `subst` replacement),
+staying in `s0`. -/
 def tableCharOk (s0 : C.S) (t : Table) (c : Char) : Bool :=
-  !C.valid c || decide (C.subRun s0 (t.apply c) = some (s0, [c]))
+  !C.valid c || decide (C.subRun s0 (t.apply c) = some (s0, [t.readAs c]))
 
 /-- `t` is a safe encoder in sub-mode `s0`. Decidable by evaluation. -/
 def tableCheckAt (s0 : C.S) (t : Table) : Bool :=
@@ -255,7 +261,7 @@ def tableViolation (s0 : C.S) (t : Table) : Option Char :=
 variable {C}
 
 theorem table_charSafe {s0 : C.S} {t : Table} (h : C.tableCheckAt s0 t = true) {c : Char}
-    (hv : C.valid c = true) : C.subRun s0 (t.apply c) = some (s0, [c]) := by
+    (hv : C.valid c = true) : C.subRun s0 (t.apply c) = some (s0, [t.readAs c]) := by
   simp only [tableCheckAt, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨hctx, hafter⟩, hall⟩ := h
   by_cases hc : c ∈ C.tableChars s0 t
@@ -263,30 +269,42 @@ theorem table_charSafe {s0 : C.S} {t : Table} (h : C.tableCheckAt s0 t = true) {
     simp only [tableCharOk, hv, Bool.not_true, Bool.false_or, decide_eq_true_eq] at hok
     exact hok
   · simp only [tableChars, List.mem_append, not_or] at hc
-    obtain ⟨hs, he⟩ := hc
+    obtain ⟨⟨hs, he⟩, hsub⟩ := hc
     have happly : t.apply c = [c] := by simp [Table.apply, lookupEntry_eq_none he]
-    rw [happly]
+    rw [happly, Table.readAs_of_not_mem hsub]
     simp only [subRun, C.plain hctx hv hs, hafter, List.nil_append]
 
 /-- **Every table that passes `tableCheckAt` is a safe encoder in `s0`**, for every valid
-value. -/
-theorem encOk_of_tableCheckAt {s0 : C.S} {t : Table} (h : C.tableCheckAt s0 t = true) :
-    ∀ v, C.ValidValue v → C.EncOk s0 t.encode v := by
+value: the value is read back with the table's `subst` replacements made. -/
+theorem encOkAs_of_tableCheckAt {s0 : C.S} {t : Table} (h : C.tableCheckAt s0 t = true) :
+    ∀ v, C.ValidValue v → C.EncOkAs s0 t.encode v (t.normalize v) := by
   have hafter : C.after s0 = s0 := by
     simp only [tableCheckAt, Bool.and_eq_true, decide_eq_true_eq] at h
     exact h.1.2
   intro v hv
   induction v with
-  | nil => intro T f acc; simp only [Table.encode, List.flatMap_nil, hafter]; rfl
+  | nil => intro T f acc; simp only [Table.encode, Table.normalize, List.flatMap_nil, List.map_nil, hafter]; rfl
   | cons c v ih =>
     intro T f acc
     have hc : C.valid c = true := hv c (List.mem_cons_self ..)
     have hrest : C.ValidValue v := fun x hx => hv x (List.mem_cons_of_mem _ hx)
     show run L ⟨T, C.toMode s0 f acc⟩ (t.apply c ++ t.encode v) = _
     rw [run_append, run_of_subRun (table_charSafe h hc) T f acc]
-    show run L ⟨T, C.toMode s0 f ([c] ++ acc)⟩ (t.encode v) = _
-    rw [ih hrest T f ([c] ++ acc)]
-    simp
+    show run L ⟨T, C.toMode s0 f ([t.readAs c] ++ acc)⟩ (t.encode v) = _
+    rw [ih hrest T f ([t.readAs c] ++ acc)]
+    simp [Table.normalize]
+
+/-- A table without `subst` entries that passes `tableCheckAt` writes every valid value
+exactly. -/
+theorem encOk_of_tableCheckAt {s0 : C.S} {t : Table} (h : C.tableCheckAt s0 t = true)
+    (hsub : t.subst = []) : ∀ v, C.ValidValue v → C.EncOk s0 t.encode v := by
+  intro v hv
+  have hn : t.normalize v = v := by
+    have : t.readAs = id := funext fun c => Table.readAs_of_not_mem (by simp [hsub])
+    simp [Table.normalize, this]
+  have := encOkAs_of_tableCheckAt h v hv
+  rw [hn] at this
+  exact this
 
 variable (C)
 

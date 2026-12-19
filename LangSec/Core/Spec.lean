@@ -11,7 +11,9 @@ hole is; the analysis finds that, and the guard is checked for that place.
 
 `Spec.verdict` returns `proved`, `counterexample` or `notProved`, and
 `Spec.verdict_sound` proves that `proved` means syntactic confinement for every
-value the guards let through.
+value the guards let through. Each value is read back as itself, or, for a table
+with `subst` entries (a lossy encoder), with those replacements made
+(`Guard.normalize`).
 -/
 
 namespace LangSec.Core
@@ -57,6 +59,11 @@ def encode : Guard G → List Char → List Char
   | .encoder _ enc _ => enc
   | .charset _ | .validator .. | .raw => id
 
+/-- How the value is read back: with a table's `subst` replacements made, else as is. -/
+def normalize : Guard G → List Char → List Char
+  | .table t => t.normalize
+  | .encoder .. | .charset _ | .validator .. | .raw => id
+
 /-- The values the program lets through this guard. -/
 def Accepts : Guard G → List Char → Prop
   | .table _, v | .encoder .., v | .raw, v => G.C.ValidValue v
@@ -71,9 +78,9 @@ def safeAt : Guard G → G.C.S → Bool
   | .raw, _ => false
 
 theorem encOk_of_safeAt {g : Guard G} {s0 : G.C.S} (hs : g.safeAt s0 = true) {v : List Char}
-    (hv : g.Accepts v) : G.C.EncOk s0 g.encode v := by
+    (hv : g.Accepts v) : G.C.EncOkAs s0 g.encode v (g.normalize v) := by
   cases g with
-  | table t => exact Context.encOk_of_tableCheckAt hs v hv
+  | table t => exact Context.encOkAs_of_tableCheckAt hs v hv
   | encoder s0' enc safe =>
     simp only [safeAt, decide_eq_true_eq] at hs
     subst hs
@@ -105,6 +112,11 @@ def AllAccepted : List (Guard G × String) → List (List Char) → Prop
   | (g, _) :: hs, v :: vs => g.Accepts v ∧ AllAccepted hs vs
   | _, _ => False
 
+/-- The values as read back, one per hole. -/
+def normalizeAll : List (Guard G × String) → List (List Char) → List (List Char)
+  | (g, _) :: hs, v :: vs => g.normalize v :: normalizeAll hs vs
+  | _, _ => []
+
 /-- Every guard is proved safe in the sub-mode the analysis found for its hole. -/
 def guardsSafe : List G.C.S → List (Guard G × String) → Bool
   | [], [] => true
@@ -114,7 +126,7 @@ def guardsSafe : List G.C.S → List (Guard G × String) → Bool
 theorem holesOk_of_safe :
     ∀ (ss : List G.C.S) (hs : List (Guard G × String)) (vs : List (List Char)),
     guardsSafe ss hs = true → AllAccepted hs vs →
-    HolesOk G.C ss (hs.map fun (g, part) => (g.encode, part.toList)) vs
+    HolesOk G.C ss (hs.map fun (g, part) => (g.encode, part.toList)) vs (normalizeAll hs vs)
   | [], [], [], _, _ => trivial
   | s0 :: ss, (g, _) :: hs, v :: vs, hsafe, ⟨hv, hrest⟩ => by
     simp only [guardsSafe, Bool.and_eq_true] at hsafe
@@ -171,7 +183,7 @@ def findCounterexample (s : Spec G) (skel : List (SkelTok G.C)) (i : Nat) (s0 : 
     let vals := samples.set i a
     let query := s.toSite.render vals
     let outcome := lexList G.L query
-    let expected := fill skel vals
+    let expected := fill skel (normalizeAll s.holes vals)
     if lexedTo outcome expected then none
     else some (⟨i, a, query, outcome, expected⟩ : Counterexample G)
   match found.find? (fun cx => showsInjection cx.outcome && !cx.expected.any G.marker) with
@@ -198,10 +210,12 @@ def verdict (s : Spec G) : Verdict G :=
         | none => .notProved s!"hole {i}: the guard is not proved safe here, and no counterexample was found"
 
 /-- **A `proved` verdict means syntactic confinement**: for all values the guards let
-through, the text lexes to exactly the skeleton with each hole filled by its value. -/
+through, the text lexes to exactly the skeleton with each hole filled by its value as
+read back (`normalizeAll`: the value itself, unless a lossy table replaced some of its
+characters). -/
 theorem verdict_sound {s : Spec G} {skel : List (SkelTok G.C)} (h : s.verdict = .proved skel)
     {vals : List (List Char)} (hv : AllAccepted s.holes vals) :
-    lexList G.L (s.toSite.render vals) = .ok (fill skel vals) := by
+    lexList G.L (s.toSite.render vals) = .ok (fill skel (normalizeAll s.holes vals)) := by
   unfold verdict at h
   split at h
   · contradiction

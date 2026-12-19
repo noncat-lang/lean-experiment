@@ -131,9 +131,18 @@ def reportCore (G : Core.Lang) (decl : Name) (s : Core.Spec G) (forbidden : Arra
   else
     match s.verdict with
     | .proved skel =>
+      let lossy := (s.holes.zipIdx.filterMap fun ((g, _), i) =>
+        match g with
+        | .table t => if t.subst.isEmpty then none else some (i, t.subst.length)
+        | _ => none)
+      let notes := lossy.map fun (i, n) =>
+        s!"hole {i}: the encoder replaces {n} characters instead of escaping them; the value is read back with these replacements"
       { base with
         status := "proved"
-        details := [s!"tokens: {coreTokensText G (Core.fill skel (s.holes.map fun _ => "<value>".toList))}"] }
+        details := s!"tokens: {coreTokensText G (Core.fill skel (s.holes.map fun _ => "<value>".toList))}" :: notes
+        fields := if lossy.isEmpty then [] else
+          [("replacements", Json.arr (lossy.toArray.map fun (i, n) =>
+            Json.mkObj [("hole", Json.num i), ("characters", Json.num n)]))] }
     | .counterexample cx =>
       { base with
         status := "counterexample"

@@ -6,8 +6,9 @@ import java.nio.charset.StandardCharsets;
 /**
  * Adapter for {@code lake exe difftest}: usage: java -cp BUILD_DIR Adapter FUNCTION
  *
- * <p>FUNCTION is escapeMysql, isOrderId, escapeHtml or escapeText; or bio or status, which
- * render that ProfilePage method's HTML for the value
+ * <p>FUNCTION is escapeMysql, isOrderId, escapeHtml, escapeText, or one of the OWASP Java
+ * Encoder's forHtml, forHtmlContent and forHtmlAttribute; or bio, status or tooltip, which
+ * render that ProfilePage or ProductPage method's HTML for the value
  */
 public final class Adapter {
   private Adapter() {}
@@ -31,6 +32,16 @@ public final class Adapter {
         case "bio" -> out.println("{\"output\": " + jsonString(ProfilePage.bio(value)) + "}");
         case "status" ->
             out.println("{\"output\": " + jsonString(ProfilePage.status(value)) + "}");
+        case "forHtml" ->
+            out.println("{\"output\": " + jsonString(org.owasp.encoder.Encode.forHtml(value)) + "}");
+        case "forHtmlContent" ->
+            out.println(
+                "{\"output\": " + jsonString(org.owasp.encoder.Encode.forHtmlContent(value)) + "}");
+        case "forHtmlAttribute" ->
+            out.println(
+                "{\"output\": " + jsonString(org.owasp.encoder.Encode.forHtmlAttribute(value)) + "}");
+        case "tooltip" ->
+            out.println("{\"output\": " + jsonString(ProductPage.tooltip(value)) + "}");
         default -> throw new IllegalArgumentException("unknown function: " + function);
       }
       out.flush();
